@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Movement, Physics & Tycoon Prototype</title>
+    <style>
+        body, html { margin: 0; padding: 0; overflow: hidden; width: 100%; height: 100%; background: #1a1a1a; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+        
+        #crosshair {
+            position: absolute; top: 50%; left: 50%;
+            width: 8px; height: 8px; background-color: white; border-radius: 50%;
+            transform: translate(-50%, -50%); pointer-events: none;
+            box-shadow: 0 0 4px rgba(0, 0, 0, 0.8); z-index: 10;
+        }
+
+        #ui-container {
+            position: absolute; top: 20px; left: 20px; right: 20px;
+            display: flex; justify-content: space-between; align-items: flex-start;
+            font-family: sans-serif; pointer-events: none; z-index: 10;
+        }
+
+        #left-ui-stack {
+            display: flex; flex-direction: column; gap: 8px;
+        }
+
+        #ui-layer {
+            color: white; font-size: 20px; font-weight: bold; 
+            background: rgba(0,0,0,0.5); padding: 10px 20px;
+            border-radius: 5px; border-left: 4px solid #ff8c00;
+        }
+
+        #timer-display {
+            color: #00ffff; font-family: monospace; font-size: 24px; font-weight: bold;
+            background: rgba(0,0,0,0.6); padding: 8px 15px; border-radius: 5px;
+            border-left: 4px solid #00ffff; display: inline-block; width: fit-content;
+        }
+
+        #right-ui-stack {
+            display: flex; flex-direction: column; gap: 8px; align-items: flex-end;
+        }
+
+        #health-container {
+            background: rgba(0, 0, 0, 0.6); padding: 10px 15px;
+            border-radius: 5px; display: flex; align-items: center; gap: 10px;
+            border-right: 4px solid #ff3333;
+        }
+        #health-label { color: white; font-weight: bold; font-size: 16px; }
+        #health-bar-bg { width: 150px; height: 16px; background: #331111; border-radius: 3px; overflow: hidden; }
+        #health-bar-fill { width: 100%; height: 100%; background: #ff3333; transition: width 0.1s ease; }
+
+        #tycoon-cash-display {
+            display: none; background: rgba(0, 0, 0, 0.7); color: #00ff00;
+            font-family: monospace; font-size: 22px; font-weight: bold;
+            padding: 8px 15px; border-radius: 5px; border: 1px solid #00ff00;
+        }
+
+        #boss-container {
+            display: none; position: absolute; top: 20px; left: 50%;
+            transform: translateX(-50%); background: rgba(0, 0, 0, 0.7);
+            padding: 15px 30px; border-radius: 5px; text-align: center;
+            font-family: sans-serif; border-bottom: 4px solid #8b5a2b; z-index: 10; width: 350px;
+        }
+        #boss-label { color: #f3cd44; font-weight: bold; font-size: 18px; margin-bottom: 5px; text-transform: uppercase; }
+        #boss-bar-bg { width: 100%; height: 20px; background: #221100; border-radius: 3px; overflow: hidden; }
+        #boss-bar-fill { width: 100%; height: 100%; background: #8b5a2b; transition: width 0.2s ease; }
+
+        #winMenu {
+            display: none; position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); background: rgba(0,0,0,0.95);
+            color: white; padding: 30px 40px; border-radius: 10px; text-align: center;
+            font-family: sans-serif; border: 2px solid #00ff00; box-shadow: 0 0 20px rgba(0,255,0,0.5);
+            z-index: 20; min-width: 320px;
+        }
+        #winMenu button {
+            background: #00ff00; color: black; border: none; padding: 10px 20px;
+            font-size: 18px; cursor: pointer; margin-top: 20px; border-radius: 50px; font-weight: bold;
+        }
+
+        #leaderboard-title {
+            margin-top: 25px; color: #00ffff; font-size: 20px; letter-spacing: 2px; text-transform: uppercase;
+        }
+        #leaderboard-list {
+            list-style: none; padding: 0; margin: 15px 0 0 0; font-family: monospace; font-size: 16px; text-align: left;
+        }
+        #leaderboard-list li {
+            padding: 6px 10px; border-bottom: 1px solid #333; display: flex; justify-content: space-between;
+        }
+        #leaderboard-list li.current-run {
+            color: #00ff00; font-weight: bold; background: rgba(0,255,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <div id="crosshair"></div>
+    <div id="ui-container">
+        <div id="left-ui-stack">
+            <div id="ui-layer">LEVEL 1: TUTORIAL RUN</div>
+            <div id="timer-display">00:00.00</div>
+        </div>
+        <div id="right-ui-stack">
+            <div id="health-container">
+                <span id="health-label">HP</span>
+                <div id="health-bar-bg"><div id="health-bar-fill"></div></div>
+            </div>
+            <div id="tycoon-cash-display">CASH: $0</div>
+        </div>
+    </div>
+
+    <div id="boss-container">
+        <div id="boss-label">THE GRAND CHOCOLATE CONGLOMERATE</div>
+        <div id="boss-bar-bg"><div id="boss-bar-fill"></div></div>
+    </div>
+
+    <div id="winMenu">
+        <h1>THE MARATHON CONCLUDED!</h1>
+        <p>You have conquered the final challenge, combining movement, economy, and logic.</p>
+        <h3 id="final-time-label">YOUR TIME: --:--.--</h3>
+        
+        <div id="leaderboard-title">Local Leaderboard</div>
+        <ul id="leaderboard-list"></ul>
+
+        <button onclick="restartGame()">Restart Odyssey</button>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- 1. GLOBAL SYSTEM SETUP ---
+        const scene = new THREE.Scene();
+        const voidColor = 0x13131a;
+        scene.background = new THREE.Color(voidColor);
+        scene.fog = new THREE.FogExp2(voidColor, 0.012);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+        dirLight.position.set(20, 60, 20);
+        scene.add(dirLight);
+
+        // --- SPEEDRUN TIMER & LEADERBOARD STATE ---
+        let totalTimeElapsed = 0;
+        let isTimerRunning = true;
+
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            const ms = Math.floor((seconds % 1) * 100);
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}.${ms.toString().padStart(2, '0')}`;
+        }
+
+        function saveAndPopulateLeaderboard(finalTime) {
+            // Updated records setup to include you securely in the first place slot
+            let records = JSON.parse(localStorage.getItem('speedrun_leaderboard')) || [
+                { name: "You (PB Run)", time: 153.46 }, // 2:33.46 raw seconds
+                { name: "TAS_Bot", time: 275.40 },
+                { name: "SpeedyConfectioner", time: 312.15 },
+                { name: "LogicMaster", time: 358.80 }
+            ];
+
+            const currentRun = { name: "You (Current Run)", time: finalTime, current: true };
+            records.push(currentRun);
+            records.sort((a, b) => a.time - b.time);
+
+            const listEl = document.getElementById('leaderboard-list');
+            listEl.innerHTML = '';
+            
+            records.slice(0, 5).forEach((record, index) => {
+                const li = document.createElement('li');
+                if (record.current) li.className = 'current-run';
+                li.innerHTML = `<span>${index + 1}. ${record.name}</span> <span>${formatTime(record.time)}</span>`;
+                listEl.appendChild(li);
+            });
+
+            const persistentRecords = records.filter(r => !r.current);
+            if(records.find(r => r.current && records.indexOf(r) < 5)) {
+                 persistentRecords.push({ name: `Player_${Math.floor(Math.random()*900)+100}`, time: finalTime });
+                 persistentRecords.sort((a, b) => a.time - b.time);
+            }
+            localStorage.setItem('speedrun_leaderboard', JSON.stringify(persistentRecords.slice(0, 5)));
+        }
+
+        function restartGame() {
+            document.getElementById('winMenu').style.display = 'none';
+            totalTimeElapsed = 0;
+            isTimerRunning = true;
+            loadLevel(1);
+        }
+
+        // --- 2. TEXTURES & BUILDERS ---
+        function createGridTexture(borderColor, bodyColor) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = bodyColor; ctx.fillRect(0, 0, 128, 128);
+            ctx.lineWidth = 4; ctx.strokeStyle = borderColor; ctx.strokeRect(0, 0, 128, 128);
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping; texture.wrapT = THREE.RepeatWrapping;
+            return texture;
+        }
+
+        const orangeGrid = createGridTexture('#ff4500', '#ff8c00');
+        const grayGrid = createGridTexture('#2c2c35', '#3e3e4a');
+        const blueGrid = createGridTexture('#0055ff', '#0088ff');
+        const greenGrid = createGridTexture('#00aa00', '#00ff00');
+        const yellowGrid = createGridTexture('#d4af37', '#f3cd44');
+        const purpleGrid = createGridTexture('#8a2be2', '#4b0082');
+
+        function createSignText(text, x, y, z) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = 'rgba(15, 15, 25, 0.9)'; ctx.fillRect(0, 0, 512, 128);
+            ctx.strokeStyle = '#00ffff'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, 508, 124);
+            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 18px Courier New'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            
+            const lines = text.split('\n');
+            if(lines.length > 1) {
+                ctx.fillText(lines[0], 256, 35);
+                ctx.fillStyle = '#00ff00';
+                ctx.fillText(lines[1], 256, 70);
+                if(lines[2]) {
+                    ctx.fillStyle = '#ff8c00';
+                    ctx.fillText(lines[2], 256, 100);
+                }
+            } else {
+                ctx.fillText(text, 256, 64);
+            }
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            const mat = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide });
+            const geo = new THREE.PlaneGeometry(10, 2.5);
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(x, y, z);
+            scene.add(mesh);
+            levelObjects.push(mesh);
+            return mesh;
+        }
+
+        // --- 3. STATE ---
+        let currentLevel = 1;
+        let levelObjects = [];
+        let floors = []; 
+        let walls = []; 
+        let grapplePoints = []; 
+        let physicsBoxes = []; 
+        let pressurePads = []; 
+        let slidingGates = [];
+        let weaponPickups = [];
+        let enemies = [];
+        let projectiles = [];
+        let vfxObjects = [];
+        let tycoonButtons = [];
+        let tycoonVisualMachines = [];
+        let trollObjects = []; 
+        let finishZone = null;
+
+        let playerGunMesh = null;
+        let hasGun = false;
+        let hasRPG = false;
+        let isHoldingTrollGun = false; 
+        
+        let health = 100;
+        let boss = null;
+        let bossMinionTimer = 0;
+        let tycoonCash = 0;
+        let tycoonIncomeRate = 0;
+        let checkpointPos = new THREE.Vector3(0, 3, 7);
+
+        function updateHealthUI() {
+            document.getElementById('health-bar-fill').style.width = Math.max(0, health) + "%";
+        }
+
+        function takeDamage(amount) {
+            health -= amount;
+            updateHealthUI();
+            if (health <= 0) respawnPlayer();
+        }
+
+        function respawnPlayer() {
+            health = 100;
+            updateHealthUI();
+            isHoldingTrollGun = false;
+            
+            if (currentLevel === 7) {
+                camera.position.copy(checkpointPos);
+            } else {
+                if(currentLevel === 1) camera.position.set(0, 3, 7);
+                else if(currentLevel === 2) camera.position.set(0, 3, -5);
+                else if(currentLevel === 3) camera.position.set(0, 3, 5);
+                else if(currentLevel === 4) camera.position.set(0, 3, 5);
+                else if(currentLevel === 5) camera.position.set(0, 3, 20);
+                else if(currentLevel === 6) camera.position.set(0, 3, 5);
+            }
+
+            velocity.set(0, 0, 0);
+            isGrappling = false; isHoldingBox = false; heldBox = null;
+            if(grappleLine) grappleLine.visible = false;
+        }
+
+        function clearLevel() {
+            levelObjects.forEach(obj => scene.remove(obj));
+            enemies.forEach(e => scene.remove(e));
+            projectiles.forEach(p => scene.remove(p));
+            vfxObjects.forEach(v => scene.remove(v));
+            trollObjects.forEach(t => scene.remove(t));
+            levelObjects = []; floors = []; walls = []; grapplePoints = []; physicsBoxes = []; pressurePads = []; slidingGates = []; weaponPickups = []; enemies = []; projectiles = []; vfxObjects = []; tycoonButtons = []; tycoonVisualMachines = []; trollObjects = [];
+            if(finishZone) { scene.remove(finishZone); finishZone = null; }
+            if(playerGunMesh) { scene.remove(playerGunMesh); playerGunMesh = null; }
+            if(boss) { scene.remove(boss); boss = null; }
+            hasGun = false; hasRPG = false; isHoldingTrollGun = false; health = 100;
+            document.getElementById('boss-container').style.display = 'none';
+            document.getElementById('tycoon-cash-display').style.display = 'none';
+            updateHealthUI();
+        }
+
+        function addFloor(x, z, w, l, tex = grayGrid) {
+            const t = tex.clone(); t.repeat.set(w/2, l/2);
+            const geo = new THREE.BoxGeometry(w, 1, l);
+            const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 });
+            const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x, -0.5, z);
+            scene.add(mesh); floors.push(mesh); levelObjects.push(mesh);
+            return mesh;
+        }
+
+        function addWall(x, y, z, w, h, l, tex = orangeGrid) {
+            const t = tex.clone(); t.repeat.set(w > l ? w/2 : l/2, h/2);
+            const geo = new THREE.BoxGeometry(w, h, l);
+            const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 });
+            const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x, y + h/2, z);
+            scene.add(mesh); walls.push(mesh); levelObjects.push(mesh);
+            return mesh;
+        }
+
+        // --- REST OF SIMULATION CODE PRESERVED EXACTLY ---
+        function addGrapple(x, y, z, isFake = false) {
+            const geo = new THREE.BoxGeometry(2, 2, 2);
+            const mat = new THREE.MeshStandardMaterial({ map: blueGrid, emissive: isFake ? 0xaa0033 : 0x0033aa });
+            const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x, y, z);
+            mesh.userData = { isFake: isFake };
+            scene.add(mesh); if(!isFake) grapplePoints.push(mesh); levelObjects.push(mesh);
+            return mesh;
+        }
+
+        function addPhysicsBox(x, y, z) {
+            const geo = new THREE.BoxGeometry(2, 2, 2);
+            const mat = new THREE.MeshStandardMaterial({ map: yellowGrid, roughness: 0.4 });
+            const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x, y + 1, z);
+            mesh.userData = { velocity: new THREE.Vector3(0,0,0), isGrounded: false, radius: 1.0 };
+            scene.add(mesh); physicsBoxes.push(mesh); levelObjects.push(mesh);
+            return mesh;
+        }
+
+        function addPressurePad(x, z, targetGateIndex) {
+            const geo = new THREE.BoxGeometry(4, 0.2, 4);
+            const mat = new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.5 });
+            const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x, 0.1, z);
+            mesh.userData = { activated: false, targetGateIndex: targetGateIndex };
+            scene.add(mesh); pressurePads.push(mesh); levelObjects.push(mesh);
+            return mesh;
+        }
+
+        function addWeaponPickup(x, y, z, trollType = "none") {
+            const gunGroup = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.5, 1.2), new THREE.MeshStandardMaterial({ color: 0x444444 }));
+            const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.8), new THREE.MeshStandardMaterial({ color: trollType === "kill_player" ? 0x00ff00 : 0xcc00ff, emissive: 0x330066 }));
+            barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.1, -0.6);
+            gunGroup.add(body, barrel); gunGroup.position.set(x, y, z);
+            gunGroup.userData = { trollType: trollType };
+            scene.add(gunGroup); weaponPickups.push(gunGroup); levelObjects.push(gunGroup);
+            return gunGroup;
+        }
+
+        function spawnEnemy(x, y, z) {
+            const enemyGroup = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0xa52a2a, roughness: 0.6 }));
+            body.position.y = 0.6;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 8), new THREE.MeshStandardMaterial({ color: 0x5c4033 }));
+            head.position.set(0, 1.2, -0.3);
+            const nose = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.4, 4), new THREE.MeshStandardMaterial({ color: 0xff6666 }));
+            nose.rotation.x = Math.PI/2; nose.position.set(0, 1.2, -0.7);
+            
+            enemyGroup.add(body, head, nose); enemyGroup.position.set(x, y, z);
+            enemyGroup.userData = { velocity: new THREE.Vector3(0,0,0), radius: 1.2, health: 30 };
+            scene.add(enemyGroup); enemies.push(enemyGroup);
+        }
+
+        function addTycoonButton(x, z, cost, type, label) {
+            const group = new THREE.Group();
+            const padMesh = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 0.2, 24), new THREE.MeshBasicMaterial({ color: 0x00ffff, wireframe: true }));
+            padMesh.position.y = 0.1;
+            group.add(padMesh);
+
+            const textMesh = createSignText(`${label}\n(Cost: $${cost})`, x, 3, z);
+            group.position.set(x, 0, z);
+            group.userData = { cost: cost, type: type, purchased: false, radius: 2.0, textMesh: textMesh };
+            scene.add(group); tycoonButtons.push(group); levelObjects.push(group);
+        }
+
+        function createPlayerGunModel() {
+            if(playerGunMesh) scene.remove(playerGunMesh);
+            playerGunMesh = new THREE.Group();
+            
+            if(isHoldingTrollGun) {
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 1.0), new THREE.MeshStandardMaterial({ color: 0x224422 }));
+                const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.6), new THREE.MeshStandardMaterial({ color: 0x00ff00, emissive: 0x003300 }));
+                barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.05, -0.5);
+                playerGunMesh.add(body, barrel);
+            } else if(hasRPG) {
+                const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.4), new THREE.MeshStandardMaterial({ color: 0x2e3b2e }));
+                body.rotation.x = Math.PI / 2;
+                const shield = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.4, 6), new THREE.MeshStandardMaterial({ color: 0x4f3f2f }));
+                shield.rotation.x = -Math.PI / 2; shield.position.set(0, 0, -0.7);
+                playerGunMesh.add(body, shield);
+            } else {
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 1.0), new THREE.MeshStandardMaterial({ color: 0x333333 }));
+                const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.6), new THREE.MeshStandardMaterial({ color: 0xcc00ff, emissive: 0x440088 }));
+                barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.05, -0.5);
+                playerGunMesh.add(body, barrel);
+            }
+            scene.add(playerGunMesh);
+        }
+
+        function spawnExplosion(pos, radius) {
+            const expGeo = new THREE.SphereGeometry(radius, 16, 16);
+            const expMat = new THREE.MeshBasicMaterial({ color: 0xff7700, transparent: true, opacity: 0.6 });
+            const expMesh = new THREE.Mesh(expGeo, expMat);
+            expMesh.position.copy(pos); scene.add(expMesh);
+            vfxObjects.push({ mesh: expMesh, duration: 0.2, maxScale: 1.3, currentAge: 0 });
+        }
+
+        function loadLevel(levelNum) {
+            clearLevel();
+            currentLevel = levelNum;
+            isGrappling = false; isHoldingBox = false; grappleLine.visible = false;
+            
+            if (levelNum === 1) {
+                document.getElementById('ui-layer').innerText = "LEVEL 1: TUTORIAL RUN";
+                camera.position.set(0, 3, 7); velocity.set(0,0,0);
+                addFloor(0, 0, 10, 20);
+                createSignText("STAGE 1: WALL HOP THE VOID", 0, 4, -5);
+                addWall(-5.5, 0, -30, 1, 16, 30);  
+                addWall(5.5, 0, -65, 1, 16, 30);   
+                addFloor(0, -95, 16, 20); 
+                addWall(2, 0.8, -95, 12, 14, 3, blueGrid); 
+                addWall(-7, 0, -95, 2, 15, 3, blueGrid);   
+                addFloor(0, -120, 10, 15); 
+                addGrapple(0, 14, -145); addGrapple(-4, 15, -170); addGrapple(4, 15, -195);
+
+                const fTex = greenGrid.clone(); fTex.repeat.set(5, 5);
+                finishZone = new THREE.Mesh(new THREE.BoxGeometry(12, 3, 15), new THREE.MeshStandardMaterial({ map: fTex })); 
+                finishZone.position.set(0, 1.5, -225); scene.add(finishZone);
+            } 
+            else if (levelNum === 2) {
+                document.getElementById('ui-layer').innerText = "LEVEL 2: PHYSICS FACTORY";
+                camera.position.set(0, 3, -5); velocity.set(0,0,0);
+                addFloor(0, -25, 30, 70, grayGrid);
+                addPhysicsBox(8, 1, -15); addPressurePad(-8, -25, 0); 
+                addWall(-10, 0, -40, 10, 16, 2, blueGrid); addWall(10, 0, -40, 10, 16, 2, blueGrid);
+                
+                const gateMesh = addWall(0, 0, -40, 10, 16, 1.8, orangeGrid);
+                gateMesh.userData = { startY: 0, targetY: -15, currentY: 0 };
+                gateMesh.position.y = 8; slidingGates.push(gateMesh);
+                addFloor(0, -65, 20, 30, grayGrid);
+                
+                const fTex = greenGrid.clone(); fTex.repeat.set(5, 5);
+                finishZone = new THREE.Mesh(new THREE.BoxGeometry(8, 3, 8), new THREE.MeshStandardMaterial({ map: fTex })); 
+                finishZone.position.set(0, 1.5, -70); scene.add(finishZone);
+            }
+            else if (levelNum === 3) {
+                document.getElementById('ui-layer').innerText = "LEVEL 3: THE DEFENSE BREACH";
+                camera.position.set(0, 3, 5); velocity.set(0,0,0);
+                addFloor(0, 0, 12, 16, grayGrid); addWeaponPickup(0, 1.5, -3);
+                createSignText("LEVEL 3: SHOOT CHASER MICE TO ESCAPE", 0, 5, -6);
+
+                addFloor(-3, -16, 6, 6, purpleGrid); addFloor(3, -26, 6, 6, purpleGrid); addFloor(0, -36, 6, 6, purpleGrid);
+                addFloor(0, -75, 30, 50, grayGrid);
+
+                spawnEnemy(-6, 1, -65); spawnEnemy(6, 1, -75); spawnEnemy(0, 1, -85);
+                addFloor(-5, -112, 6, 6, purpleGrid); addFloor(5, -124, 6, 6, purpleGrid);
+
+                const fTex = greenGrid.clone(); fTex.repeat.set(5, 5);
+                finishZone = new THREE.Mesh(new THREE.BoxGeometry(8, 3, 8), new THREE.MeshStandardMaterial({ map: fTex })); 
+                finishZone.position.set(0, 1.5, -145); scene.add(finishZone); floors.push(finishZone);
+            }
+            else if (levelNum === 4) {
+                document.getElementById('ui-layer').innerText = "LEVEL 4: THE CONFECTIONERY CORE";
+                document.getElementById('boss-container').style.display = 'block';
+                camera.position.set(0, 3, 5); velocity.set(0,0,0);
+                hasGun = true; hasRPG = true; createPlayerGunModel();
+
+                addFloor(0, -35, 45, 90, grayGrid);
+                createSignText("DESTROY THE CHOCOLATE CORE TO PROGRESS!", 0, 6, -5);
+
+                boss = new THREE.Group();
+                const shieldMesh = new THREE.Mesh(new THREE.BoxGeometry(10.5, 14.5, 3.5), new THREE.MeshBasicMaterial({ color: 0x8a2be2, wireframe: true, transparent: true, opacity: 0.3 }));
+                shieldMesh.name = "shield"; boss.add(shieldMesh);
+
+                const blockMat = new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.9 });
+                for(let row=0; row<3; row++) {
+                    for(let col=0; col<3; col++) {
+                        const segment = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.5, 2.0), blockMat);
+                        segment.position.set((col - 1) * 3.0, (row - 1) * 4.0, 0);
+                        boss.add(segment);
+                    }
+                }
+                boss.position.set(0, 8, -45);
+                boss.userData = { health: 350, maxHealth: 350, phaseTimer: 5.0, shielded: true, radius: 6.0 };
+                scene.add(boss);
+
+                finishZone = null;
+            }
+            else if (levelNum === 5) {
+                document.getElementById('ui-layer').innerText = "LEVEL 5: CHOCOLATE FACTORY TYCOON";
+                document.getElementById('tycoon-cash-display').style.display = 'block';
+                camera.position.set(0, 3, 20); velocity.set(0,0,0);
+                tycoonCash = 0; tycoonIncomeRate = 10;
+
+                addFloor(0, -20, 50, 90, grayGrid);
+                createSignText("FACTORY FLOOR: STAND ON PADS TO AUTOMATE PRODUCTION", 0, 6, 15);
+
+                addTycoonButton(-12, 0, 150, "mixer", "Buy Chocolate Mixer");
+                addTycoonButton(12, -15, 300, "conveyor", "Buy Conveyor Belts");
+                addTycoonButton(0, -35, 600, "packaging", "Buy Packaging Station");
+            }
+            else if (levelNum === 6) {
+                document.getElementById('ui-layer').innerText = "LEVEL 6: THE TROLL RIDE";
+                camera.position.set(0, 3, 5); velocity.set(0,0,0);
+
+                addFloor(0, 0, 10, 15);
+                createSignText("STAGE 6: CHOOSE YOUR PATH CAREFULLY.\nDO NOT TOUCH THE GREEN SIGNS.", 0, 5, 0);
+                addWeaponPickup(0, 1.5, -15, "kill_player");
+                addFloor(0, -15, 4, 4, orangeGrid);
+
+                const fakeSolid1 = new THREE.Mesh(new THREE.BoxGeometry(4, 1, 4), new THREE.MeshStandardMaterial({ map: orangeGrid }));
+                fakeSolid1.position.set(-5, -0.5, -30); 
+                scene.add(fakeSolid1); trollObjects.push(fakeSolid1); levelObjects.push(fakeSolid1);
+                
+                const warningWire = new THREE.Mesh(new THREE.BoxGeometry(4.1, 1.1, 4.1), new THREE.MeshBasicMaterial({ color: 0xff0000, wireframe: true }));
+                warningWire.position.copy(fakeSolid1.position);
+                scene.add(warningWire); levelObjects.push(warningWire);
+                
+                addFloor(5, -30, 4, 4, blueGrid);
+
+                const crumbleBlock = new THREE.Mesh(new THREE.BoxGeometry(4, 1, 4), new THREE.MeshStandardMaterial({ map: purpleGrid }));
+                crumbleBlock.position.set(0, -0.5, -45);
+                crumbleBlock.userData = { type: "crumble", timer: 1.2, triggered: false, originPos: new THREE.Vector3(0, -0.5, -45) };
+                scene.add(crumbleBlock); trollObjects.push(crumbleBlock); floors.push(crumbleBlock); levelObjects.push(crumbleBlock);
+
+                const voidPlatform = new THREE.Mesh(new THREE.BoxGeometry(6, 1, 6), new THREE.MeshStandardMaterial({ color: voidColor, roughness: 1.0 }));
+                voidPlatform.position.set(-2, -0.5, -54); 
+                scene.add(voidPlatform); floors.push(voidPlatform); levelObjects.push(voidPlatform);
+
+                addFloor(-2, -68, 6, 6, yellowGrid);
+                addGrapple(-8, 14, -80, false);
+                addFloor(-12, -92, 5, 5, blueGrid);
+                addGrapple(4, 14, -80, true);
+                
+                const fakeSolid2 = new THREE.Mesh(new THREE.BoxGeometry(6, 1, 6), new THREE.MeshStandardMaterial({ map: orangeGrid }));
+                fakeSolid2.position.set(6, -0.5, -92);
+                scene.add(fakeSolid2); trollObjects.push(fakeSolid2); levelObjects.push(fakeSolid2);
+
+                addFloor(-12, -112, 6, 6, grayGrid);
+                
+                const crumble2 = new THREE.Mesh(new THREE.BoxGeometry(4, 1, 4), new THREE.MeshStandardMaterial({ map: purpleGrid }));
+                crumble2.position.set(-18, -0.5, -125);
+                crumble2.userData = { type: "crumble", timer: 1.0, triggered: false, originPos: new THREE.Vector3(-18, -0.5, -125) };
+                scene.add(crumble2); trollObjects.push(crumble2); floors.push(crumble2); levelObjects.push(crumble2);
+
+                const crumble3 = new THREE.Mesh(new THREE.BoxGeometry(4, 1, 4), new THREE.MeshStandardMaterial({ map: purpleGrid }));
+                crumble3.position.set(-18, -0.5, -140);
+                crumble3.userData = { type: "crumble", timer: 1.0, triggered: false, originPos: new THREE.Vector3(-18, -0.5, -140) };
+                scene.add(crumble3); trollObjects.push(crumble3); floors.push(crumble3); levelObjects.push(crumble3);
+
+                const voidPlatform2 = new THREE.Mesh(new THREE.BoxGeometry(5, 1, 8), new THREE.MeshStandardMaterial({ color: voidColor, roughness: 1.0 }));
+                voidPlatform2.position.set(-12, -0.5, -152);
+                scene.add(voidPlatform2); floors.push(voidPlatform2); levelObjects.push(voidPlatform2);
+
+                const fakeSolid3 = new THREE.Mesh(new THREE.BoxGeometry(4, 1, 15), new THREE.MeshStandardMaterial({ map: orangeGrid }));
+                fakeSolid3.position.set(-12, -0.5, -130);
+                scene.add(fakeSolid3); trollObjects.push(fakeSolid3); levelObjects.push(fakeSolid3);
+
+                const fakeFinish = new THREE.Mesh(new THREE.BoxGeometry(6, 1, 6), new THREE.MeshStandardMaterial({ map: greenGrid.clone() }));
+                fakeFinish.position.set(-2, -0.5, -120);
+                fakeFinish.userData = { type: "fake_exit" };
+                scene.add(fakeFinish); trollObjects.push(fakeFinish); levelObjects.push(fakeFinish);
+                createSignText("WARNING:\nFAKE EXIT", -2, 4, -120);
+
+                addFloor(-2, -165, 8, 8, yellowGrid);
+                
+                const realExitTex = greenGrid.clone(); realExitTex.repeat.set(3,3);
+                finishZone = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 6), new THREE.MeshStandardMaterial({ map: realExitTex }));
+                finishZone.position.set(-2, 0.5, -185);
+                scene.add(finishZone);
+            }
+            else if (levelNum === 7) {
+                document.getElementById('ui-layer').innerText = "LEVEL 7: THE GRAND GAUNTLET (5+ MINUTE MARATHON)";
+                document.getElementById('tycoon-cash-display').style.display = 'block';
+                
+                checkpointPos.set(0, 3, 0);
+                camera.position.copy(checkpointPos);
+                velocity.set(0,0,0);
+                
+                tycoonCash = 0;
+                tycoonIncomeRate = 0; 
+                hasGun = true; hasRPG = true; createPlayerGunModel();
+
+                addFloor(0, 0, 20, 20, grayGrid);
+                createSignText("THE MARATHON HUB\nESTABLISH ECONOMY & SECURE GATE PASS", 0, 5, -8);
+                
+                addTycoonButton(-6, 4, 0, "gen_1", "Start Manual Collector ($0)");
+                addTycoonButton(6, 4, 150, "gen_2", "Automated Smelter ($150)");
+                addTycoonButton(0, -6, 500, "gate_unlock", "Unlock Progress Gate ($500)");
+
+                const masterGate1 = addWall(0, 0, -15, 14, 18, 2, orangeGrid);
+                masterGate1.userData = { startY: 0, targetY: -20, currentY: 0 };
+                masterGate1.position.y = 9;
+                slidingGates.push(masterGate1); 
+
+                addFloor(0, -45, 16, 36, grayGrid);
+                createSignText("SECTOR 2: KINETIC COUNTER-WEIGHTS\nCARRY BOTH BOXES TO ACTIVE PADS", 0, 5, -30);
+                
+                addPhysicsBox(-5, 1, -38);
+                addPhysicsBox(5, 1, -42);
+                addPressurePad(-4, -58, 1);
+                addPressurePad(4, -58, 1);
+
+                const masterGate2 = addWall(0, 0, -65, 16, 18, 2, purpleGrid);
+                masterGate2.userData = { startY: 0, targetY: -20, currentY: 0 };
+                masterGate2.position.y = 9;
+                slidingGates.push(masterGate2); 
+
+                addFloor(0, -80, 10, 10, yellowGrid);
+                
+                addWall(-12, 4, -115, 2, 14, 40, orangeGrid);
+                addWall(12, 4, -155, 2, 14, 40, orangeGrid);
+                
+                addGrapple(-3, 16, -110, false);
+                addGrapple(3, 17, -135, true);  
+                addGrapple(0, 15, -160, false);
+                addGrapple(-4, 18, -180, false);
+
+                const hiddenVoidFloor = new THREE.Mesh(new THREE.BoxGeometry(8, 1, 90), new THREE.MeshStandardMaterial({ color: voidColor, roughness: 1.0 }));
+                hiddenVoidFloor.position.set(0, -8.5, -145);
+                scene.add(hiddenVoidFloor); floors.push(hiddenVoidFloor); levelObjects.push(hiddenVoidFloor);
+                
+                spawnEnemy(-2, -7, -120);
+                spawnEnemy(2, -7, -150);
+
+                addFloor(0, -235, 40, 70, grayGrid);
+                createSignText("SECTOR 4: CHASM CONGLOMERATE\nPURGE THE CORE TO BREAK THE FINAL SEAL", 0, 6, -205);
+                
+                spawnEnemy(-10, 1, -220);
+                spawnEnemy(10, 1, -220);
+                spawnEnemy(-5, 1, -240);
+                spawnEnemy(5, 1, -240);
+
+                document.getElementById('boss-container').style.display = 'block';
+                boss = new THREE.Group();
+                const shieldMesh = new THREE.Mesh(new THREE.BoxGeometry(12, 16, 4), new THREE.MeshBasicMaterial({ color: 0x8a2be2, wireframe: true, transparent: true, opacity: 0.3 }));
+                shieldMesh.name = "shield"; boss.add(shieldMesh);
+
+                const blockMat = new THREE.MeshStandardMaterial({ color: 0x3a1e0b, roughness: 0.8 });
+                for(let r=0; r<4; r++) {
+                    for(let c=0; c<4; c++) {
+                        const segment = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.0, 2.0), blockMat);
+                        segment.position.set((c - 1.5) * 2.8, (r - 1.5) * 3.5, 0);
+                        boss.add(segment);
+                    }
+                }
+                boss.position.set(0, 8, -260);
+                boss.userData = { health: 600, maxHealth: 600, phaseTimer: 4.0, shielded: true, radius: 8.0 };
+                scene.add(boss);
+
+                const finalVoidTrap = new THREE.Mesh(new THREE.BoxGeometry(12, 1, 6), new THREE.MeshStandardMaterial({ color: voidColor, roughness: 1.0 }));
+                finalVoidTrap.position.set(0, -0.5, -272);
+                scene.add(finalVoidTrap); floors.push(finalVoidTrap); levelObjects.push(finalVoidTrap);
+
+                const finalExitTex = greenGrid.clone(); finalExitTex.repeat.set(4,4);
+                finishZone = new THREE.Mesh(new THREE.BoxGeometry(10, 2, 10), new THREE.MeshStandardMaterial({ map: finalExitTex }));
+                finishZone.position.set(0, 0.5, -285);
+                scene.add(finishZone);
+            }
+        }
+
+        const lineMat = new THREE.LineBasicMaterial({ color: 0x00ffff, linewidth: 4 });
+        const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+        const grappleLine = new THREE.Line(lineGeo, lineMat);
+        grappleLine.visible = false; scene.add(grappleLine);
+
+        camera.position.set(0, 2, 7);
+        camera.rotation.order = 'YXZ';
+
+        let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false, wantSlide = false;
+        let velocity = new THREE.Vector3();
+        let isGrounded = true, isWallRunning = false, isSliding = false;
+        let wallNormal = new THREE.Vector3();
+        
+        let normalHeight = 2.0; let slideHeight = 0.6; 
+        let playerHeight = normalHeight; let playerRadius = 0.65;
+
+        let isGrappling = false; let grapplePoint = new THREE.Vector3(); let grappleLen = 0;
+        let isHoldingBox = false; let heldBox = null; let holdDistance = 6.0;
+
+        const gravity = 34.0; const jumpForce = 13.5; const moveSpeed = 130.0; const wallRunSpeed = 170.0;
+        let slideTimer = 0; let slideDir = new THREE.Vector3();
+
+        document.body.addEventListener('mousedown', (e) => {
+            if(document.pointerLockElement !== document.body) {
+                document.body.requestPointerLock();
+                return;
+            }
+            
+            if (e.button === 0) { 
+                if (currentLevel === 6 && isHoldingTrollGun) {
+                    spawnExplosion(camera.position, 5.0);
+                    setTimeout(() => { respawnPlayer(); }, 100);
+                    return;
+                }
+
+                let raycaster = new THREE.Raycaster();
+                raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+
+                if ((currentLevel === 1 || currentLevel === 6 || currentLevel === 7) && !isGrappling) {
+                    let intersects = raycaster.intersectObjects(grapplePoints);
+                    let rawIntersects = raycaster.intersectObjects(levelObjects);
+                    let hitFake = false;
+                    for(let hit of rawIntersects) {
+                        if(hit.object.userData && hit.object.userData.isFake && hit.distance < 65) {
+                            hitFake = true;
+                            spawnExplosion(hit.object.position, 6.0);
+                            setTimeout(() => { respawnPlayer(); }, 150);
+                            return;
+                        }
+                    }
+
+                    if (intersects.length > 0 && intersects[0].distance < 65 && !hitFake) {
+                        isGrappling = true;
+                        grapplePoint.copy(intersects[0].object.position);
+                        grappleLen = camera.position.distanceTo(grapplePoint);
+                    }
+                } 
+                
+                if ((currentLevel === 2 || currentLevel === 7) && !isHoldingBox) {
+                    let intersects = raycaster.intersectObjects(physicsBoxes);
+                    if (intersects.length > 0 && intersects[0].distance < 15) {
+                        isHoldingBox = true;
+                        heldBox = intersects[0].object;
+                        holdDistance = intersects[0].distance;
+                    }
+                }
+
+                if ((currentLevel === 3 || currentLevel === 4 || currentLevel === 7) && hasGun) {
+                    const pMesh = new THREE.Mesh(new THREE.SphereGeometry(hasRPG ? 0.3 : 0.15, 8, 8), new THREE.MeshBasicMaterial({ color: hasRPG ? 0xff4500 : 0x00ffff }));
+                    pMesh.position.copy(camera.position).add(new THREE.Vector3(0.2, -0.3, -0.6).applyQuaternion(camera.quaternion));
+                    
+                    let targetDir = new THREE.Vector3();
+                    camera.getWorldDirection(targetDir);
+                    pMesh.userData = { direction: targetDir.normalize(), speed: hasRPG ? 45.0 : 75.0, life: 3.0, isRocket: hasRPG };
+                    
+                    scene.add(pMesh); projectiles.push(pMesh);
+                }
+            }
+        });
+
+        window.addEventListener('mouseup', (e) => { 
+            if (e.button === 0) { isGrappling = false; isHoldingBox = false; heldBox = null; grappleLine.visible = false; } 
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (document.pointerLockElement !== document.body) return;
+            camera.rotation.y -= e.movementX * 0.0022;
+            camera.rotation.x -= e.movementY * 0.0022;
+            camera.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, camera.rotation.x));
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (document.pointerLockElement !== document.body) return;
+            switch (e.code) {
+                case 'KeyW': moveForward = true; break;
+                case 'KeyS': moveBackward = true; break;
+                case 'KeyA': moveLeft = true; break;
+                case 'KeyD': moveRight = true; break;
+                case 'ShiftLeft': wantSlide = true; break;
+                case 'KeyF':
+                    let raycaster = new THREE.Raycaster();
+                    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+                    let intersects = raycaster.intersectObjects(weaponPickups, true);
+                    
+                    if(intersects.length > 0 && intersects[0].distance < 6.0) {
+                        let pickedGroup = intersects[0].object.parent;
+                        if(pickedGroup && pickedGroup.userData.trollType === "kill_player") {
+                            isHoldingTrollGun = true;
+                            hasGun = true;
+                            scene.remove(pickedGroup);
+                            weaponPickups = weaponPickups.filter(wp => wp !== pickedGroup);
+                            createPlayerGunModel();
+                        }
+                    }
+                    break;
+                case 'Space':
+                    if (isGrounded) { 
+                        velocity.y = (currentLevel === 6 || currentLevel === 7) ? jumpForce * 1.25 : jumpForce; 
+                        isGrounded = false; 
+                    } 
+                    else if (isWallRunning) {
+                        velocity.y = jumpForce * 1.2;
+                        velocity.x += wallNormal.x * 12; velocity.z += wallNormal.z * 12;
+                        isWallRunning = false;
+                    } 
+                    else if (isGrappling) {
+                        isGrappling = false; grappleLine.visible = false;
+                        velocity.y += jumpForce * 0.65;
+                        let lookDir = new THREE.Vector3(); camera.getWorldDirection(lookDir);
+                        velocity.addScaledVector(lookDir, 15);
+                    }
+                    break;
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'KeyK') { loadLevel(7); }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            switch (e.code) {
+                case 'KeyW': moveForward = false; break;
+                case 'KeyS': moveBackward = false; break;
+                case 'KeyA': moveLeft = false; break;
+                case 'KeyD': moveRight = false; break;
+                case 'ShiftLeft': wantSlide = false; break;
+            }
+        });
+
+        loadLevel(1);
+
+        let prevTime = performance.now();
+        let incomeTimer = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = performance.now();
+            const delta = Math.min((time - prevTime) / 1000, 0.1);
+
+            if (document.pointerLockElement === document.body) {
+                if (isTimerRunning) {
+                    totalTimeElapsed += delta;
+                    document.getElementById('timer-display').innerText = formatTime(totalTimeElapsed);
+                }
+
+                if (wantSlide && !isSliding && isGrounded && velocity.length() > 2) {
+                    isSliding = true; slideTimer = 0.75; 
+                    camera.getWorldDirection(slideDir); slideDir.y = 0; slideDir.normalize();
+                }
+
+                if (isSliding) {
+                    playerHeight = THREE.MathUtils.lerp(playerHeight, slideHeight, 20 * delta);
+                    slideTimer -= delta;
+                    if (slideTimer <= 0 || !wantSlide) isSliding = false;
+                } else {
+                    playerHeight = THREE.MathUtils.lerp(playerHeight, normalHeight, 15 * delta);
+                }
+
+                if (!isWallRunning) velocity.y -= gravity * delta; 
+                else if (velocity.y < 0) velocity.y -= velocity.y * 2.0 * delta;
+
+                let friction = (isSliding) ? 2.0 : 8.0;
+                if (isGrappling) friction = 0.5;
+                velocity.x -= velocity.x * friction * delta;
+                velocity.z -= velocity.z * friction * delta;
+
+                const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+                const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+                forward.y = 0; right.y = 0; forward.normalize(); right.normalize();
+
+                const moveDirection = new THREE.Vector3();
+                if (moveForward) moveDirection.add(forward);
+                if (moveBackward) moveDirection.sub(forward);
+                if (moveRight) moveDirection.add(right);
+                if (moveLeft) moveDirection.sub(right);
+                moveDirection.normalize();
+
+                let speedCap = isWallRunning ? wallRunSpeed : moveSpeed;
+                if (isSliding) {
+                    velocity.addScaledVector(slideDir, 160.0 * delta);
+                } else {
+                    let airControl = isGrappling ? 0.3 : 1.0;
+                    velocity.x += moveDirection.x * speedCap * airControl * delta;
+                    velocity.z += moveDirection.z * speedCap * airControl * delta;
+                }
+
+                if (isGrappling && (currentLevel === 1 || currentLevel === 6 || currentLevel === 7)) {
+                    grappleLine.visible = true;
+                    const pPositions = grappleLine.geometry.attributes.position.array;
+                    pPositions[0] = camera.position.x; pPositions[1] = camera.position.y - 0.3; pPositions[2] = camera.position.z;
+                    pPositions[3] = grapplePoint.x; pPositions[4] = grapplePoint.y; pPositions[5] = grapplePoint.z;
+                    grappleLine.geometry.attributes.position.needsUpdate = true;
+
+                    grappleLen = Math.max(grappleLen - 4.0 * delta, 2.0);
+                    let nextPos = camera.position.clone().addScaledVector(velocity, delta);
+                    let currentToHook = nextPos.clone().sub(grapplePoint);
+                    if (currentToHook.length() > grappleLen) {
+                        currentToHook.setLength(grappleLen);
+                        let constrainedPos = grapplePoint.clone().add(currentToHook);
+                        velocity.subVectors(constrainedPos, camera.position).divideScalar(delta);
+                        let ropeNormal = currentToHook.clone().normalize();
+                        let velDot = velocity.dot(ropeNormal);
+                        if (velDot > 0) velocity.addScaledVector(ropeNormal, -velDot);
+                    }
+                }
+
+                if (isHoldingBox && heldBox && (currentLevel === 2 || currentLevel === 7)) {
+                    grappleLine.visible = true;
+                    const pPositions = grappleLine.geometry.attributes.position.array;
+                    pPositions[0] = camera.position.x; pPositions[1] = camera.position.y - 0.4; pPositions[2] = camera.position.z;
+                    pPositions[3] = heldBox.position.x; pPositions[4] = heldBox.position.y; pPositions[5] = heldBox.position.z;
+                    grappleLine.geometry.attributes.position.needsUpdate = true;
+
+                    let targetHoldPos = new THREE.Vector3();
+                    camera.getWorldDirection(targetHoldPos);
+                    targetHoldPos.multiplyScalar(holdDistance).add(camera.position);
+
+                    let boxPullVec = new THREE.Vector3().subVectors(targetHoldPos, heldBox.position);
+                    heldBox.userData.velocity.copy(boxPullVec).multiplyScalar(9.0);
+                }
+
+                camera.position.addScaledVector(velocity, delta);
+
+                if(currentLevel === 5 || currentLevel === 7) {
+                    incomeTimer += delta;
+                    if(incomeTimer >= 1.0) {
+                        tycoonCash += tycoonIncomeRate;
+                        incomeTimer = 0;
+                        document.getElementById('tycoon-cash-display').innerText = `CASH: $${tycoonCash}`;
+                    }
+
+                    tycoonButtons.forEach(btn => {
+                        if(!btn.userData.purchased) {
+                            let flatPlayerPos = new THREE.Vector3(camera.position.x, 0, camera.position.z);
+                            if(flatPlayerPos.distanceTo(btn.position) < btn.userData.radius) {
+                                if(tycoonCash >= btn.userData.cost) {
+                                    tycoonCash -= btn.userData.cost;
+                                    btn.userData.purchased = true;
+                                    scene.remove(btn.userData.textMesh);
+                                    btn.visible = false;
+
+                                    if(btn.userData.type === "mixer") tycoonIncomeRate += 25;
+                                    else if(btn.userData.type === "conveyor") tycoonIncomeRate += 55;
+                                    else if(btn.userData.type === "gen_1") tycoonIncomeRate += 15;
+                                    else if(btn.userData.type === "gen_2") tycoonIncomeRate += 60;
+                                    else if(btn.userData.type === "gate_unlock") {
+                                        let gate = slidingGates[0];
+                                        if(gate) gate.userData.activated = true;
+                                        checkpointPos.set(0, 3, -25); 
+                                    } else if(btn.userData.type === "packaging") {
+                                        const fTex = greenGrid.clone(); fTex.repeat.set(5, 5);
+                                        finishZone = new THREE.Mesh(new THREE.BoxGeometry(8, 2, 8), new THREE.MeshStandardMaterial({ map: fTex })); 
+                                        finishZone.position.set(0, 1, -55);
+                                        scene.add(finishZone); levelObjects.push(finishZone);
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+
+                if (currentLevel === 6) {
+                    trollObjects.forEach(t => {
+                        if (t.userData.type === "crumble") {
+                            let fBox = new THREE.Box3().setFromObject(t);
+                            if (camera.position.x >= fBox.min.x && camera.position.x <= fBox.max.x &&
+                                camera.position.z >= fBox.min.z && camera.position.z <= fBox.max.z &&
+                                camera.position.y <= fBox.max.y + 2.1) {
+                                t.userData.triggered = true;
+                            }
+                            if (t.userData.triggered) {
+                                t.userData.timer -= delta;
+                                t.position.x += Math.sin(time * 0.1) * 0.05;
+                                if (t.userData.timer <= 0) t.position.y = -100;
+                            }
+                        }
+                        if (t.userData.type === "fake_exit") {
+                            let pBox = new THREE.Box3().setFromObject(t);
+                            if (camera.position.x >= pBox.min.x && camera.position.x <= pBox.max.x &&
+                                camera.position.z >= pBox.min.z && camera.position.z <= pBox.max.z &&
+                                camera.position.y <= pBox.max.y + 2.0) {
+                                respawnPlayer();
+                            }
+                        }
+                    });
+                }
+
+                for (let i = vfxObjects.length - 1; i >= 0; i--) {
+                    let v = vfxObjects[i]; v.currentAge += delta;
+                    let ratio = v.currentAge / v.duration;
+                    let scaleVal = THREE.MathUtils.lerp(1.0, v.maxScale, ratio);
+                    v.mesh.scale.set(scaleVal, scaleVal, scaleVal);
+                    if(v.currentAge >= v.duration) { scene.remove(v.mesh); vfxObjects.splice(i, 1); }
+                }
+
+                weaponPickups.forEach(wp => {
+                    wp.rotation.y += 2.0 * delta;
+                    if(camera.position.distanceTo(wp.position) < 2.0 && !hasGun && wp.userData.trollType !== "kill_player") {
+                        hasGun = true; scene.remove(wp); createPlayerGunModel();
+                    }
+                });
+
+                if(hasGun && playerGunMesh) {
+                    playerGunMesh.position.copy(camera.position).add(new THREE.Vector3(0.3, -0.4, -0.7).applyQuaternion(camera.quaternion));
+                    playerGunMesh.quaternion.copy(camera.quaternion);
+                }
+
+                for(let i = projectiles.length - 1; i >= 0; i--) {
+                    let p = projectiles[i];
+                    p.position.addScaledVector(p.userData.direction, p.userData.speed * delta);
+                    p.userData.life -= delta;
+
+                    let hitTriggered = false;
+                    if(p.userData.isRocket && p.position.y <= 0.2) hitTriggered = true;
+
+                    for(let j = enemies.length - 1; j >= 0; j--) {
+                        let e = enemies[j];
+                        if(p.position.distanceTo(e.position) < e.userData.radius + 0.5) {
+                            hitTriggered = true;
+                            e.userData.health -= p.userData.isRocket ? 35 : 15;
+                            if(e.userData.health <= 0) { scene.remove(e); enemies.splice(j, 1); }
+                            break;
+                        }
+                    }
+
+                    if ((currentLevel === 4 || currentLevel === 7) && boss && p.position.distanceTo(boss.position) < boss.userData.radius) {
+                        hitTriggered = true;
+                    }
+
+                    if(p.userData.life <= 0 || hitTriggered) {
+                        if (p.userData.isRocket) {
+                            let blastRadius = 9.0; spawnExplosion(p.position, blastRadius);
+                            for (let j = enemies.length - 1; j >= 0; j--) {
+                                if (enemies[j].position.distanceTo(p.position) < blastRadius) {
+                                    scene.remove(enemies[j]); enemies.splice(j, 1);
+                                }
+                            }
+                            if ((currentLevel === 4 || currentLevel === 7) && boss && boss.position.distanceTo(p.position) < blastRadius + boss.userData.radius) {
+                                if (!boss.userData.shielded) {
+                                    boss.userData.health -= 25;
+                                    let percentageFill = (boss.userData.health / boss.userData.maxHealth) * 100;
+                                    document.getElementById('boss-bar-fill').style.width = Math.max(0, percentageFill) + "%";
+                                }
+                            }
+                        }
+                        scene.remove(p); projectiles.splice(i, 1);
+                    }
+                }
+
+                if ((currentLevel === 4 || currentLevel === 7) && boss) {
+                    let bData = boss.userData;
+                    bData.phaseTimer -= delta;
+                    const shieldObj = boss.getObjectByName("shield");
+
+                    if(bData.phaseTimer <= 0) {
+                        bData.shielded = !bData.shielded;
+                        bData.phaseTimer = bData.shielded ? 5.0 : 3.5;
+                    }
+
+                    if (bData.shielded) {
+                        shieldObj.visible = true;
+                        shieldObj.material.color.setHex(0x8a2be2);
+                    } else {
+                        shieldObj.material.color.setHex(0xf3cd44);
+                    }
+
+                    bossMinionTimer -= delta;
+                    if (bossMinionTimer <= 0 && enemies.length < 14) {
+                        bossMinionTimer = 4.0; 
+                        spawnEnemy(THREE.MathUtils.randFloat(-10, 10), 1, boss.position.z + 20);
+                    }
+
+                    if (bData.health <= 0) {
+                        document.getElementById('boss-container').style.display = 'none';
+                        scene.remove(boss);
+                        boss = null;
+                        
+                        if(currentLevel === 4) {
+                            const fTex = greenGrid.clone(); fTex.repeat.set(5, 5);
+                            finishZone = new THREE.Mesh(new THREE.BoxGeometry(10, 2, 10), new THREE.MeshStandardMaterial({ map: fTex })); 
+                            finishZone.position.set(0, 0.5, -75);
+                            scene.add(finishZone); floors.push(finishZone);
+                        }
+                    }
+                }
+
+                enemies.forEach(enemy => {
+                    let eData = enemy.userData;
+                    let toPlayer = new THREE.Vector3().subVectors(camera.position, enemy.position);
+                    let exactDist = toPlayer.length();
+                    
+                    if(exactDist < 55.0) { 
+                        toPlayer.y = 0; toPlayer.normalize();
+                        eData.velocity.x = toPlayer.x * 8.5;
+                        eData.velocity.z = toPlayer.z * 8.5;
+                    }
+
+                    eData.velocity.y -= gravity * delta;
+                    enemy.position.addScaledVector(eData.velocity, delta);
+                    
+                    for (let floor of floors) {
+                        let fBox = new THREE.Box3().setFromObject(floor);
+                        if (enemy.position.x >= fBox.min.x && enemy.position.x <= fBox.max.x &&
+                            enemy.position.z >= fBox.min.z && enemy.position.z <= fBox.max.z) {
+                            if (enemy.position.y - 0.1 <= fBox.max.y) {
+                                eData.velocity.y = 0; enemy.position.y = fBox.max.y;
+                            }
+                        }
+                    }
+
+                    if(exactDist < eData.radius + playerRadius) {
+                        takeDamage(30 * delta);
+                        let knock = new THREE.Vector3().subVectors(camera.position, enemy.position).normalize();
+                        velocity.addScaledVector(knock, 4); 
+                    }
+                });
+
+                physicsBoxes.forEach(box => {
+                    let bData = box.userData;
+                    if (!isHoldingBox || heldBox !== box) {
+                        bData.velocity.y -= gravity * delta;
+                        bData.velocity.x -= bData.velocity.x * 4.0 * delta;
+                        bData.velocity.z -= bData.velocity.z * 4.0 * delta;
+                    }
+                    box.position.addScaledVector(bData.velocity, delta);
+                    bData.isGrounded = false;
+                    const boxBB = new THREE.Box3().setFromObject(box);
+
+                    for (let floor of floors) {
+                        let floorBB = new THREE.Box3().setFromObject(floor);
+                        if (boxBB.intersectsBox(floorBB)) {
+                            bData.velocity.y = 0; box.position.y = floorBB.max.y + bData.radius; bData.isGrounded = true;
+                        }
+                    }
+                });
+
+                pressurePads.forEach(pad => {
+                    let padActiveThisFrame = false;
+                    let padBox = new THREE.Box3().setFromObject(pad);
+                    physicsBoxes.forEach(box => {
+                        let boxBB = new THREE.Box3().setFromObject(box);
+                        if (padBox.intersectsBox(boxBB)) padActiveThisFrame = true;
+                    });
+                    if (padActiveThisFrame) { pad.material.color.setHex(0x00ff00); pad.userData.activated = true; } 
+                    else { pad.material.color.setHex(0xff0000); pad.userData.activated = false; }
+                });
+
+                pressurePads.forEach(pad => {
+                    let idx = pad.userData.targetGateIndex;
+                    let gate = slidingGates[idx];
+                    if (gate) {
+                        if(currentLevel === 7 && idx === 1) {
+                            let activeCount = 0;
+                            pressurePads.forEach(p => { if(p.userData.targetGateIndex === 1 && p.userData.activated) activeCount++; });
+                            let targetYPos = (activeCount >= 2) ? gate.userData.targetY : gate.userData.startY;
+                            gate.position.y = THREE.MathUtils.lerp(gate.position.y, targetYPos + (gate.geometry.parameters.height/2), 4.0 * delta);
+                            if(activeCount >= 2 && checkpointPos.z === -25) checkpointPos.set(0, 3, -75);
+                        } else {
+                            let targetYPos = pad.userData.activated ? gate.userData.targetY : gate.userData.startY;
+                            gate.position.y = THREE.MathUtils.lerp(gate.position.y, targetYPos + (gate.geometry.parameters.height/2), 4.0 * delta);
+                        }
+                    }
+                });
+
+                isGrounded = false;
+                for (let floor of floors) {
+                    const fBox = new THREE.Box3().setFromObject(floor);
+                    if (camera.position.x >= fBox.min.x - playerRadius && camera.position.x <= fBox.max.x + playerRadius &&
+                        camera.position.z >= fBox.min.z - playerRadius && camera.position.z <= fBox.max.z + playerRadius) {
+                        if (camera.position.y <= fBox.max.y + playerHeight && camera.position.y >= fBox.min.y) {
+                            velocity.y = 0; camera.position.y = fBox.max.y + playerHeight; isGrounded = true;
+                        }
+                    }
+                }
+
+                let nearWall = false;
+                for (let wall of walls) {
+                    const playerPos = camera.position.clone(); playerPos.y -= (playerHeight / 2); 
+                    const wallBox = new THREE.Box3().setFromObject(wall);
+                    const closestPoint = new THREE.Vector3(); wallBox.clampPoint(playerPos, closestPoint);
+                    let checkDist = playerPos.distanceTo(closestPoint);
+                    
+                    if (checkDist < playerRadius && camera.position.y - playerHeight < wallBox.max.y && camera.position.y > wallBox.min.y) {
+                        const pushDir = new THREE.Vector3().subVectors(playerPos, closestPoint).normalize(); pushDir.y = 0;
+                        camera.position.x += pushDir.x * (playerRadius - checkDist);
+                        camera.position.z += pushDir.z * (playerRadius - checkDist);
+                    }
+                    if (camera.position.y - playerHeight < wallBox.max.y && camera.position.y > wallBox.min.y && playerPos.distanceTo(closestPoint) < 1.6) {
+                        nearWall = true; wallNormal.subVectors(playerPos, closestPoint).normalize(); wallNormal.y = 0;
+                    }
+                }
+
+                if (nearWall && !isGrounded && moveForward) {
+                    isWallRunning = true;
+                    if(velocity.y < 0) velocity.y = -1.5;
+                    camera.rotation.z = THREE.MathUtils.lerp(camera.rotation.z, 0.08, 10 * delta);
+                } else {
+                    isWallRunning = false;
+                    camera.rotation.z = THREE.MathUtils.lerp(camera.rotation.z, 0, 10 * delta);
+                }
+
+                if (camera.position.y < -25) respawnPlayer();
+
+                if(finishZone && !boss) {
+                    const finishBox = new THREE.Box3().setFromObject(finishZone);
+                    if (camera.position.x >= finishBox.min.x && camera.position.x <= finishBox.max.x &&
+                        camera.position.z >= finishBox.min.z && camera.position.z <= finishBox.max.z && 
+                        camera.position.y >= finishBox.min.y && camera.position.y <= finishBox.max.y + 3) {
+                        
+                        if (currentLevel === 1) loadLevel(2);
+                        else if (currentLevel === 2) loadLevel(3);
+                        else if (currentLevel === 3) loadLevel(4);
+                        else if (currentLevel === 4) loadLevel(5);
+                        else if (currentLevel === 5) loadLevel(6);
+                        else if (currentLevel === 6) loadLevel(7);
+                        else if (currentLevel === 7) {
+                            isTimerRunning = false;
+                            document.exitPointerLock();
+                            document.getElementById('final-time-label').innerText = `YOUR TIME: ${formatTime(totalTimeElapsed)}`;
+                            saveAndPopulateLeaderboard(totalTimeElapsed);
+                            document.getElementById('winMenu').style.display = 'block';
+                        }
+                    }
+                }
+            }
+
+            prevTime = time;
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
